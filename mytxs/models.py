@@ -570,7 +570,7 @@ class Medlem(DbCacheModel):
             ).values_list('navn', flat=True),
         ):
             navBarNode(sider['notearkiv'], kor, isPage=False)
-            navBarNode(sider['notearkiv'][kor], 'repertoar', defaultParameters=f'?år={datetime.date.today().year}')
+            navBarNode(sider['notearkiv'][kor], 'repertoar')
             navBarNode(sider['notearkiv'][kor], 'søk')
             for synligRepertoar in Repertoar.objects.filter(kor__navn=kor, synlig=True).values_list('navn', flat=True):
                 navBarNode(sider['notearkiv'][kor], synligRepertoar)

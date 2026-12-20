@@ -477,19 +477,18 @@ def notearkiv(request, kor, side):
 
     if side == 'repertoar':
         class ÅrForm(forms.Form):
-            år = forms.ChoiceField(required=False, initial=datetime.date.today().year, choices=BLANK_CHOICE_DASH + [(year, year) for year in range(datetime.date.today().year, 1909, -1)])
-
+            år = forms.ChoiceField(required=False, choices=[('', 'Framover'), ('UtenDato', 'Repertoar uten dato')] + [(year, year) for year in range(datetime.date.today().year, 1909, -1)])
         årForm = ÅrForm(request.GET)
+        årVerdi = årForm.cleaned_data['år'] if årForm.is_valid() else ''
 
-        if not årForm.is_valid():
-            raise Exception('Invalid filterForm')
-        
         request.queryset = Repertoar.objects.filter(
             # Du får opp alle repertoar for koret, med unntak av om du e gammel småkorst
-            (Q(dato__lt=(datetime.datetime.now() - datetime.timedelta(hours=12)).date()) if kor in consts.bareSmåkorNavn and not request.user.medlem.aktiveKor.filter(navn=kor).exists() else qBool(True)) if årForm.cleaned_data['år'] else qBool(True),
-            Q(dato__year=årForm.cleaned_data['år']) if årForm.cleaned_data['år'] else Q(dato__isnull=True),
+            (Q(dato__lt=(datetime.datetime.now() - datetime.timedelta(hours=12)).date()) if kor in consts.bareSmåkorNavn and not request.user.medlem.aktiveKor.filter(navn=kor).exists() else qBool(True)) if årVerdi else qBool(True),
+            Q(dato__isnull=True) if årVerdi == 'UtenDato' else (
+                Q(dato__year=årVerdi) if årVerdi else Q(dato__gte=datetime.date.today()) 
+            ),
             kor__navn=kor,
-        ).prefetch_related(Prefetch( # Skjul filer som er skjult
+        ).order_by('dato').prefetch_related(Prefetch( # Skjul filer som er skjult og annotateRelevant
             'sanger', queryset=Sang.objects.all().prefetch_related(Prefetch(
                 'filer', queryset=SangFil.objects.filter(skjul=False).annotateRelevant(request.user.medlem.stemmegruppe)
             ), 'kor')
@@ -568,12 +567,9 @@ def semesterplan(request, kor):
 
     semesterplanÅrForm = SemesterplanÅrForm(request.GET, medlem=request.user.medlem, korNavn=kor)
 
-    request.queryset = request.user.medlem.getHendelser(kor)
-
-    if not semesterplanÅrForm.getÅr():
-        request.queryset = request.queryset.filter(startDate__gte=datetime.datetime.today())
-    else:
-        request.queryset = request.queryset.filter(startDate__year=semesterplanÅrForm.getÅr())
+    request.queryset = request.user.medlem.getHendelser(kor).filter(
+        Q(startDate__year=år) if (år := semesterplanÅrForm.getÅr()) else Q(startDate__gte=datetime.datetime.today())
+    )
 
     if request.GET.get('utenUndergruppe'):
         request.queryset = request.queryset.exclude(kategori=Hendelse.UNDERGRUPPE)

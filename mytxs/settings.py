@@ -58,9 +58,7 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = False
 if not DEBUG:
     # Nettleser'n skal kun kommuniser med oss over https
     SECURE_HSTS_PRELOAD = True
-    SECURE_HSTS_SECONDS = 3600
-    # TODO: Øk meg til et år typ om det funke fint i prod. 
-    # https://docs.djangoproject.com/en/5.2/ref/middleware/#http-strict-transport-security
+    SECURE_HSTS_SECONDS = 31536000
 
     # Cookies skal kun sendes over HTTPS
     SESSION_COOKIE_SECURE = True
