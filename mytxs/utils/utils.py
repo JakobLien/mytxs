@@ -81,5 +81,5 @@ def getCord(adresse):
             del cord['epsg']
 
             return cord
-    except:
+    except Exception:
         pass

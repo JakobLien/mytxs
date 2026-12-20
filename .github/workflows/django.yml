@@ -73,3 +73,16 @@ jobs:
         run:
           source venv/bin/activate
           python manage.py test
+
+  django-check:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    steps: 
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: python manage.py check
+        shell: bash
+        run:
+          source venv/bin/activate
+          python manage.py check --deploy --fail-level WARNING

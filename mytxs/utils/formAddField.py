@@ -2,12 +2,13 @@ import hashlib
 
 from django import forms
 from django.core.files.base import ContentFile
+from django.core.validators import FileExtensionValidator
 from django.forms import ValidationError
 from django.db import IntegrityError
 
 from mytxs import consts
 from mytxs.fields import MultipleFileField, MyModelMultipleChoiceField
-from mytxs.models import Medlem
+from mytxs.models import Medlem, SangFil
 from mytxs.utils.modelUtils import stemmegruppeVerv, vervInnehavelseAktiv
 
 # Alt som legg til fields på forms
@@ -41,7 +42,7 @@ def addReverseM2M(ModelForm, related_name):
 
 def addDeleteCheckbox(ModelForm):
     '''
-    Legg til en delte checkbox og at når modelform.save kjøre slettes instansen.
+    Legg til en delete checkbox og at når modelform.save kjøre slettes instansen.
     Boolean verdien kan aksesseres etter is_valid() via form.cleaned_data['DELETE'].
     '''
     class NewForm(ModelForm):
@@ -119,14 +120,16 @@ def hashFile(file, chunk_size=8192):
 
 def addBulkFileUpload(SangForm):
     class NewForm(SangForm):
-        BULK_UPLOAD=MultipleFileField(required=False)
+        BULK_UPLOAD=MultipleFileField(
+            required=False,
+            validators=[FileExtensionValidator(allowed_extensions=SangFil.NOTEARKIV_TILLATTE_FILTYPER)]
+        )
 
         def clean(self, *args, **kwargs):
             super().clean(*args, **kwargs)
 
-            # Sjekk at opplastede filer faktisk har ulik data fra alle andre lagrede filer, 
-            # og andre filer som lastes opp samtidig. 
-            if self.instance.pk:
+            # Sjekk at andre filer på denne sangen (også de som lastes opp samtidig) har ulikt innhold. 
+            if not self.errors and self.instance.pk:
                 existingFiles = [f.fil for f in self.instance.filer.all()]
                 for file in self.cleaned_data['BULK_UPLOAD']:
                     for existingFile in existingFiles:
