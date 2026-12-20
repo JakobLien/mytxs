@@ -1,11 +1,14 @@
 import datetime
 import os
 import json
+from pdf_defang import sanitize_bytes, scan_bytes
+from django.core.files.base import ContentFile
 
 from django import forms
 from django.apps import apps
 from django.conf import settings as djangoSettings
 from django.core import mail
+from django.core.validators import FileExtensionValidator
 from django.db import IntegrityError, models
 from django.db.models import Value as V, Q, Case, When, Max, Sum, ExpressionWrapper, F, OuterRef, Subquery, Prefetch, Exists
 from django.db.models.fields import BLANK_CHOICE_DASH
@@ -1863,13 +1866,24 @@ class SangFil(DbCacheModel):
     skjul = models.BooleanField(default=False)
 
     def filUploadTo(instance, fileName):
-        return os.path.join('notearkiv/', str(instance.pk) + ('' if '.' not in fileName else '.' + fileName.split('.')[-1]))
+        return os.path.join('notearkiv/', str(instance.pk) + instance.filtypeMedPunktum)
 
-    fil = models.FileField(upload_to=filUploadTo, null=False, blank=False)
+    # Det ligger noen filer i notearkivet som ikkje matche dette heller: Filer uten type, zip filer og mer gøy. 
+    NOTEARKIV_TILLATTE_FILTYPER = ['avi', 'dorico', 'm4a', 'm4v', 'mid', 'midi', 'mp3', 'mp4', 'mscz', 'musicxml', 'musx', 'mxl', 'pdf', 'sib', 'wav', 'wma', 'wmv']
+    fil = models.FileField(
+        upload_to=filUploadTo, 
+        null=False, 
+        blank=False,
+        validators=[FileExtensionValidator(allowed_extensions=NOTEARKIV_TILLATTE_FILTYPER)]
+    )
 
     @property
     def filtype(self):
-        return '' if '.' not in self.fil.name else '.' + self.fil.name.split('.')[-1]
+        return '' if '.' not in self.fil.name else self.fil.name.split('.')[-1].lower()
+
+    @property
+    def filtypeMedPunktum(self):
+        return ('.' + filtype) if (filtype := self.filtype) else ''
 
     @property
     def kor(self):
@@ -1878,10 +1892,10 @@ class SangFil(DbCacheModel):
     @dbCache
     def __str__(self):
         if self.navn:
-            return self.navn + self.filtype
+            return self.navn + self.filtypeMedPunktum
         if self.stemmegruppe:
-            return self.stemmegruppe + self.filtype
-        return self.sang.navn + self.filtype
+            return self.stemmegruppe + self.filtypeMedPunktum
+        return self.sang.navn + self.filtypeMedPunktum
 
     class Meta:
         constraints = [models.UniqueConstraint(
@@ -1891,8 +1905,18 @@ class SangFil(DbCacheModel):
         )]
         ordering = ['sang', stemmegruppeOrdering(fieldName='stemmegruppe'), 'navn', '-pk']
         verbose_name_plural = 'sangfiler'
-    
+
+    def clean(self, *args, **kwargs):
+        # Rensk nye pdfer for javascript og lignende
+        if isinstance(self.fil.file, ContentFile) and self.filtype == 'pdf':
+            bytesBefore = self.fil.file.read()
+            if scan_bytes(bytesBefore).risk_level == "none":
+                return
+            self.fil.file = ContentFile(sanitize_bytes(bytesBefore), name=self.fil.name)
+
     def save(self, *args, **kwargs):
+        self.clean()
+
         if not self.stemmegruppe and self._state.adding:
             if '.' in self.navn:
                 self.navn = '.'.join(self.navn.split('.')[:-1])

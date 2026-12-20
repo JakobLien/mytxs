@@ -17,4 +17,4 @@ runs:
         source venv/bin/activate
 
         # Vi treng pytailwindcss i workflowen for å verifiser at tailwind e kjørt, men ikkje i prod! 
-        python3 -m pip install --upgrade -r <(grep -ve apt requirements.txt) 
+        python3 -m pip install --upgrade -r <(grep -ve '# apt' requirements.txt) 
