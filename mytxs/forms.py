@@ -326,7 +326,7 @@ class SemesterplanÅrForm(forms.Form):
             verv__kor__navn=korNavn,
         ).first()
         if førsteStemmeVerv: # Trur ikkje folk uten stemmegruppeverv har tilgang til semesterplan, men veldig fint å ikkje kræsj uansett:)
-            self.fields['år'].choices = [(y, y) for y in range(førsteStemmeVerv.start.year, datetime.datetime.today().year + 1)] + BLANK_CHOICE_DASH
+            self.fields['år'].choices = [('', 'Framover')] + [(y, y) for y in range(datetime.datetime.today().year, førsteStemmeVerv.start.year - 1, -1)]
 
     def getÅr(self):
         if self.is_valid():
